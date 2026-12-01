@@ -274,7 +274,6 @@
     }
 </style>
 
-
 <!-- Header -->
 
 <div class="vital-create-header">
@@ -313,7 +312,6 @@
 
 </div>
 
-
 <form method="post"
       asp-page="/VitalSignLogPages/Create">
 
@@ -330,7 +328,8 @@
 
         <div class="form-panel-body">
 
-            @if (Model.VitalSignLog.MedicalRecordId.HasValue)
+            @if (Model.VitalSignLog.MedicalRecordId.HasValue ||
+                 (Model.PatientPreselected && Model.SelectedClinicPatientId > 0))
             {
                 <div class="patient-panel">
                     <div class="row g-3">
@@ -346,9 +345,22 @@
                     </div>
                 </div>
 
-                <input type="hidden"
-                       name="VitalSignLog.MedicalRecordId"
-                       value="@Model.VitalSignLog.MedicalRecordId.Value" />
+                @if (Model.VitalSignLog.MedicalRecordId.HasValue)
+                {
+                    <input type="hidden"
+                           name="VitalSignLog.MedicalRecordId"
+                           value="@Model.VitalSignLog.MedicalRecordId.Value" />
+                }
+                else
+                {
+                    <input type="hidden"
+                           name="SelectedClinicPatientId"
+                           value="@Model.SelectedClinicPatientId" />
+
+                    <input type="hidden"
+                           name="PatientPreselected"
+                           value="true" />
+                }
             }
             else
             {
@@ -501,7 +513,6 @@
 
             <div class="sensor-action">
 
-                
                 <button type="button"
                         class="btn btn-primary"
                         id="readSensorBtn">
@@ -531,7 +542,6 @@
 
             </div>
 
-            
             <!-- Live Measurement Modal -->
             <div class="modal fade"
                  id="measurementModal"
@@ -602,7 +612,6 @@
                 </div>
             </div>
 
-
         </div>
 
     </div>
@@ -644,7 +653,6 @@
 
                 </div>
 
-
                 <div>
 
                     <label asp-for="VitalSignLog.Temperature"
@@ -661,7 +669,6 @@
                     </span>
 
                 </div>
-
 
                 <div>
 
@@ -683,7 +690,6 @@
 
                 </div>
 
-
                 <div>
 
                     <label asp-for="VitalSignLog.SystolicBP"
@@ -700,7 +706,6 @@
                     </span>
 
                 </div>
-
 
                 <div>
 
@@ -763,7 +768,6 @@
 
 </form>
 
-
 @section Scripts {
 
     @{
@@ -784,20 +788,20 @@
             const acceptedCount = document.getElementById("acceptedCount");
             const rejectedCount = document.getElementById("rejectedCount");
             const finalResult = document.getElementById("measurementFinalResult");
-                    const measurementModalElement =
-            document.getElementById("measurementModal");
+            const measurementModalElement =
+                document.getElementById("measurementModal");
 
-        const measurementModal = measurementModalElement
-            ? bootstrap.Modal.getOrCreateInstance(measurementModalElement)
-            : null;
+            const measurementModal = measurementModalElement
+                ? bootstrap.Modal.getOrCreateInstance(measurementModalElement)
+                : null;
 
-        const useSensorReadingBtn =
-            document.getElementById("useSensorReadingBtn");
+            const useSensorReadingBtn =
+                document.getElementById("useSensorReadingBtn");
 
-        const loadingSpinner =
-            sensorLoading?.querySelector(".spinner-border");
+            const loadingSpinner =
+                sensorLoading?.querySelector(".spinner-border");
 
-        let completedReading = null;
+            let completedReading = null;
 
             if (!sensorButton) return;
 
@@ -808,16 +812,16 @@
             }
 
             function showSensorError(message) {
-            measurementModal?.hide();
+                measurementModal?.hide();
 
-            sensorLoading?.classList.remove("d-none");
-            loadingSpinner?.classList.add("d-none");
+                sensorLoading?.classList.remove("d-none");
+                loadingSpinner?.classList.add("d-none");
 
-            sensorButton.disabled = false;
-            sensorButton.textContent = "Read Pulse Rate & SpO₂";
+                sensorButton.disabled = false;
+                sensorButton.textContent = "Read Pulse Rate & SpO₂";
 
-            window.alert(message);
-           }
+                window.alert(message);
+            }
 
             async function readJson(response) {
                 try {
@@ -826,159 +830,162 @@
                     return null;
                 }
             }
-                    useSensorReadingBtn?.addEventListener("click", function () {
-            if (!completedReading) return;
 
-            if (heartRateInput) {
-                heartRateInput.value = completedReading.heartRate;
-            }
+            useSensorReadingBtn?.addEventListener("click", function () {
+                if (!completedReading) return;
 
-            if (spo2Input) {
-                spo2Input.value = completedReading.spo2;
-            }
-
-            measurementModal?.hide();
-
-            sensorButton.disabled = false;
-            sensorButton.textContent = "Read Pulse Rate & SpO₂";
-
-            loadingSpinner?.classList.add("d-none");
-
-            setLoading(
-                "Sensor reading received.",
-                completedReading.heartRate +
-                " BPM Pulse Rate, SpO₂ " +
-                completedReading.spo2 +
-                "%. Review the form, then save."
-            );
-        });
-
-                    function renderMeasurementProgress(data) {
-            if (!data || !Array.isArray(data.updates)) return;
-
-            measurementMonitor?.classList.remove("d-none");
-
-                    const updates = data.updates;
-
-        // Once the measurement is finished, show only the windows that were
-        // actually run (it can stop early, or run extra windows).
-        const isFinished =
-            data.status === "Completed" || data.status === "Failed";
-
-        const total = updates.length > 0
-            ? (isFinished
-                ? Math.max(...updates.map(x => x.windowNumber))
-                : updates[0].totalWindows)
-            : 8;
-
-        const completed = updates.length;
-            const accepted = updates.filter(x => x.accepted).length;
-            const rejected = updates.filter(x => !x.accepted).length;
-
-            if (progressCount) {
-                progressCount.textContent = `${completed} / ${total} windows`;
-            }
-
-            if (progressBar) {
-                progressBar.style.width =
-                    `${Math.min(100, completed / total * 100)}%`;
-            }
-
-            if (acceptedCount) {
-                acceptedCount.textContent = `Accepted: ${accepted}`;
-            }
-
-            if (rejectedCount) {
-                rejectedCount.textContent = `Rejected: ${rejected}`;
-            }
-
-            if (!progressRows) return;
-
-            progressRows.replaceChildren();
-
-            for (let i = 1; i <= total; i++) {
-                const reading = updates.find(x => x.windowNumber === i);
-
-                const row = document.createElement("div");
-                row.className = "measurement-window";
-
-                const windowLabel = document.createElement("strong");
-                windowLabel.textContent = `Window ${i}`;
-
-                const values = document.createElement("span");
-                const status = document.createElement("span");
-                        if (!reading) {
-            values.textContent = "Awaiting actual reading...";
-            status.textContent = "Pending";
-            status.className = "window-pending";
-        } else {
-            const hr = reading.validHeartRate
-                ? `${reading.heartRate} BPM`
-                : "Invalid Pulse Rate";
-
-            const spo2 = reading.validSpO2
-                ? `${reading.spo2}%`
-                : "Invalid SpO₂";
-
-            values.textContent = `${hr} · ${spo2}`;
-
-            status.textContent = reading.accepted
-                ? "Accepted"
-                : "Rejected";
-
-            status.className = reading.accepted
-                ? "window-accepted"
-                : "window-rejected";
-
-            row.title = reading.message || "";
-        }
-
-                row.append(windowLabel, values, status);
-                progressRows.appendChild(row);
-            }
-        }
-
-        async function refreshMeasurementProgress(requestId) {
-            try {
-                const response = await fetch(
-                    `/api/iot/vital-signs/requests/${requestId}/progress`,
-                    {
-                        headers: {
-                            "Accept": "application/json"
-                        }
-                    }
-                );
-
-                if (!response.ok) {
-                    console.warn("Progress polling failed:", response.status);
-                    return;
+                if (heartRateInput) {
+                    heartRateInput.value = completedReading.heartRate;
                 }
 
-                const data = await readJson(response);
-                renderMeasurementProgress(data);
+                if (spo2Input) {
+                    spo2Input.value = completedReading.spo2;
+                }
 
-            } catch (error) {
-                console.warn("Could not retrieve measurement progress:", error);
+                measurementModal?.hide();
+
+                sensorButton.disabled = false;
+                sensorButton.textContent = "Read Pulse Rate & SpO₂";
+
+                loadingSpinner?.classList.add("d-none");
+
+                setLoading(
+                    "Sensor reading received.",
+                    completedReading.heartRate +
+                    " BPM Pulse Rate, SpO₂ " +
+                    completedReading.spo2 +
+                    "%. Review the form, then save."
+                );
+            });
+
+            function renderMeasurementProgress(data) {
+                if (!data || !Array.isArray(data.updates)) return;
+
+                measurementMonitor?.classList.remove("d-none");
+
+                const updates = data.updates;
+
+                // Once the measurement is finished, show only the windows that were
+                // actually run (it can stop early, or run extra windows).
+                const isFinished =
+                    data.status === "Completed" || data.status === "Failed";
+
+                const total = updates.length > 0
+                    ? (isFinished
+                        ? Math.max(...updates.map(x => x.windowNumber))
+                        : updates[0].totalWindows)
+                    : 8;
+
+                const completed = updates.length;
+                const accepted = updates.filter(x => x.accepted).length;
+                const rejected = updates.filter(x => !x.accepted).length;
+
+                if (progressCount) {
+                    progressCount.textContent = `${completed} / ${total} windows`;
+                }
+
+                if (progressBar) {
+                    progressBar.style.width =
+                        `${Math.min(100, completed / total * 100)}%`;
+                }
+
+                if (acceptedCount) {
+                    acceptedCount.textContent = `Accepted: ${accepted}`;
+                }
+
+                if (rejectedCount) {
+                    rejectedCount.textContent = `Rejected: ${rejected}`;
+                }
+
+                if (!progressRows) return;
+
+                progressRows.replaceChildren();
+
+                for (let i = 1; i <= total; i++) {
+                    const reading = updates.find(x => x.windowNumber === i);
+
+                    const row = document.createElement("div");
+                    row.className = "measurement-window";
+
+                    const windowLabel = document.createElement("strong");
+                    windowLabel.textContent = `Window ${i}`;
+
+                    const values = document.createElement("span");
+                    const status = document.createElement("span");
+
+                    if (!reading) {
+                        values.textContent = "Awaiting actual reading...";
+                        status.textContent = "Pending";
+                        status.className = "window-pending";
+                    } else {
+                        const hr = reading.validHeartRate
+                            ? `${reading.heartRate} BPM`
+                            : "Invalid Pulse Rate";
+
+                        const spo2 = reading.validSpO2
+                            ? `${reading.spo2}%`
+                            : "Invalid SpO₂";
+
+                        values.textContent = `${hr} · ${spo2}`;
+
+                        status.textContent = reading.accepted
+                            ? "Accepted"
+                            : "Rejected";
+
+                        status.className = reading.accepted
+                            ? "window-accepted"
+                            : "window-rejected";
+
+                        row.title = reading.message || "";
+                    }
+
+                    row.append(windowLabel, values, status);
+                    progressRows.appendChild(row);
+                }
             }
-        }
+
+            async function refreshMeasurementProgress(requestId) {
+                try {
+                    const response = await fetch(
+                        `/api/iot/vital-signs/requests/${requestId}/progress`,
+                        {
+                            headers: {
+                                "Accept": "application/json"
+                            }
+                        }
+                    );
+
+                    if (!response.ok) {
+                        console.warn("Progress polling failed:", response.status);
+                        return;
+                    }
+
+                    const data = await readJson(response);
+                    renderMeasurementProgress(data);
+
+                } catch (error) {
+                    console.warn("Could not retrieve measurement progress:", error);
+                }
+            }
 
             sensorButton.addEventListener("click", async function () {
                 sensorButton.disabled = true;
                 sensorButton.textContent = "Reading Sensor...";
-                        completedReading = null;
+                completedReading = null;
 
-        useSensorReadingBtn.disabled = true;
+                useSensorReadingBtn.disabled = true;
 
-        finalResult.classList.add("d-none");
+                finalResult.classList.add("d-none");
 
-        renderMeasurementProgress({
-            updates: []
-        });
+                renderMeasurementProgress({
+                    updates: []
+                });
 
-        loadingSpinner?.classList.remove("d-none");
-        sensorLoading?.classList.add("d-none");
+                loadingSpinner?.classList.remove("d-none");
+                sensorLoading?.classList.add("d-none");
 
-        measurementModal?.show();
+                measurementModal?.show();
+
                 setLoading(
                     "Requesting a measurement...",
                     "The clinic sensor will pick this up on its next poll."
@@ -1022,21 +1029,20 @@
                         );
                         const reading = await readJson(readingResponse);
 
-                    if (readingResponse.status === 200 && reading?.success) {
+                        if (readingResponse.status === 200 && reading?.success) {
+                            completedReading = reading;
 
-                        completedReading = reading;
+                            await refreshMeasurementProgress(requestId);
 
-                        await refreshMeasurementProgress(requestId);
+                            finalResult.textContent =
+                                `Final Average: Pulse Rate ${reading.heartRate} BPM · SpO₂ ${reading.spo2}%`;
 
-                        finalResult.textContent =
-                            `Final Average: Pulse Rate ${reading.heartRate} BPM · SpO₂ ${reading.spo2}%`;
+                            finalResult.classList.remove("d-none");
 
-                        finalResult.classList.remove("d-none");
+                            useSensorReadingBtn.disabled = false;
 
-                        useSensorReadingBtn.disabled = false;
-
-                        return;
-                    }
+                            return;
+                        }
 
                         if (readingResponse.status === 409) {
                             showSensorError(reading?.message || "The sensor did not return a usable reading.");
@@ -1054,7 +1060,7 @@
                 }
 
                 showSensorError("The sensor did not return a reading in time. Confirm it is powered, on Wi-Fi, and pointed at this live CMS, then retry.");
-                        });
+            });
 
             // ---------------- MONITORING TIME IN ----------------
 
@@ -1066,22 +1072,22 @@
             startMonitoringBtn.addEventListener("click", function () {
                 if (monitoringStarted) return;
 
-            const now = new Date();
+                const now = new Date();
 
-            const formattedTime = now.toLocaleTimeString("en-PH", {
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-                hour12: true
-            });
+                const formattedTime = now.toLocaleTimeString("en-PH", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                    hour12: true
+                });
 
-            document.getElementById("timeInInput").value =
-                now.getFullYear() + "-" +
-                String(now.getMonth() + 1).padStart(2, "0") + "-" +
-                String(now.getDate()).padStart(2, "0") + "T" +
-                String(now.getHours()).padStart(2, "0") + ":" +
-                String(now.getMinutes()).padStart(2, "0") + ":" +
-                String(now.getSeconds()).padStart(2, "0");
+                document.getElementById("timeInInput").value =
+                    now.getFullYear() + "-" +
+                    String(now.getMonth() + 1).padStart(2, "0") + "-" +
+                    String(now.getDate()).padStart(2, "0") + "T" +
+                    String(now.getHours()).padStart(2, "0") + ":" +
+                    String(now.getMinutes()).padStart(2, "0") + ":" +
+                    String(now.getSeconds()).padStart(2, "0");
 
                 monitoringTimeDisplay.textContent = "Monitoring started at " + formattedTime;
 

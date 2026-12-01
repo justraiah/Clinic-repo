@@ -31,6 +31,17 @@ public class CreateModel : PageModel
             return Page();
         }
 
+        // Automatically generate a Patient ID if left blank.
+        if (string.IsNullOrWhiteSpace(Student.StudentNumber))
+        {
+            Student.StudentNumber = $"CLINIC-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
+        }
+
+        // Keep optional fields as empty strings to satisfy the existing database columns.
+        Student.Course ??= "";
+        Student.YearLevel ??= "";
+        Student.StudentNumber ??= "";
+
         _context.Students.Add(Student);
 
         var clinicPatient = new ClinicPatient

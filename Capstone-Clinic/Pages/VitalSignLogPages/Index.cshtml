@@ -386,15 +386,19 @@
 
         <a asp-page="/VitalSignLogPages/Create"
            asp-route-medicalRecordId="@Model.MedicalRecordId"
+           asp-route-selectedClinicPatientId="@Model.ClinicPatientId"
            class="btn btn-primary">
             Record New Vital Signs
         </a>
 
-        <a asp-page="/MedicalRecordPages/Details"
-           asp-route-id="@Model.MedicalRecordId"
-           class="btn btn-outline-secondary">
-            Back to Medical Record
-        </a>
+        @if (Model.MedicalRecordId.HasValue)
+        {
+            <a asp-page="/MedicalRecordPages/Details"
+               asp-route-id="@Model.MedicalRecordId"
+               class="btn btn-outline-secondary">
+                Back to Medical Record
+            </a>
+        }
 
     </div>
 }
@@ -423,11 +427,11 @@ else
     <div class="vitals-panel-header">
 
         <h2 class="vitals-panel-title">
-            @(Model.MedicalRecordId == null ? "Patient Vital Sign Records" : "Vital Sign History")
+           @(Model.ClinicPatientId == null ? "Patient Vital Sign Records" : "Vital Sign History")
         </h2>
 
         <p class="vitals-panel-description">
-            @(Model.MedicalRecordId == null
+            @(Model.ClinicPatientId == null
                 ? "Select a patient to view their recorded vital signs."
                 : "Recorded measurements for the selected patient.")
         </p>
@@ -437,7 +441,7 @@ else
 
     <div class="table-responsive">
 
-        @if (Model.MedicalRecordId == null)
+        @if (Model.ClinicPatientId == null)
         {
             @if (Model.StudentSummaries.Any())
             {
@@ -537,7 +541,7 @@ else
                                     <div class="action-group">
 
                                         <a asp-page="./Index"
-                                           asp-route-medicalRecordId="@student.MedicalRecordId"
+                                           asp-route-clinicPatientId="@student.ClinicPatientId"
                                            class="btn btn-sm btn-outline-primary">
                                             View History
                                         </a>

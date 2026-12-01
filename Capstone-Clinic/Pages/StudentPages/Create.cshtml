@@ -195,7 +195,7 @@
             </h2>
 
             <p class="record-panel-description">
-                Enter the patient's basic academic and identification details.
+                Enter the patient's basic information. Fields not applicable may be left blank.
             </p>
 
         </div>
@@ -209,12 +209,12 @@
 
                     <label asp-for="Student.StudentNumber"
                            class="form-label">
-                        Patient ID
+                        Patient ID (Optional - if not applicable)
                     </label>
 
                     <input asp-for="Student.StudentNumber"
                            class="form-control"
-                           placeholder="Example: 23-00148" />
+                           placeholder="Example: 26-00001/RSE-0001" />
 
                     <span asp-validation-for="Student.StudentNumber"
                           class="text-danger small">

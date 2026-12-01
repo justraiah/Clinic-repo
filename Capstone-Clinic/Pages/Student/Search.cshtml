@@ -338,12 +338,12 @@
 
                 <div class="col-md-9">
                     <label class="search-label">
-                        Name, Student Number, or Identifier
+                        Name, Patient Identifier
                     </label>
 
                     <input asp-for="SearchStudentNumber"
                            class="form-control search-input"
-                           placeholder="Example: 23-00148 or Juan Dela Cruz" />
+                           placeholder="Example: 26-00001, RSE-0001 or Antonio Luna" />
 
                     <span asp-validation-for="SearchStudentNumber"
                           class="text-danger small">
@@ -535,7 +535,7 @@
                 <div class="student-result-header">
                     <div>
                         <h2 class="student-result-title">
-                            Student Information
+                            Patient Information
                         </h2>
 
                         <p class="student-result-subtitle">
@@ -546,7 +546,7 @@
                     <a asp-page="/StudentPages/Edit"
                        asp-route-id="@Model.Student.StudentId"
                        class="btn btn-sm btn-outline-primary">
-                        Edit Student
+                        Edit Patient
                     </a>
                 </div>
 
@@ -556,7 +556,7 @@
                         <tbody>
 
                             <tr>
-                                <th>Student Number</th>
+                                <th>Patient Identifier</th>
                                 <td>@Model.Student.StudentNumber</td>
                             </tr>
 

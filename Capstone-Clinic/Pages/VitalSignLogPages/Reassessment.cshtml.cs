@@ -75,8 +75,22 @@ public class ReassessmentModel : PageModel
 
         _context.VitalSignReassessments.Add(Reassessment);
 
-        // Create an alert for abnormal reassessment readings.
-        // Existing alerts are NOT automatically resolved.
+        // Resolve existing alerts when the patient has returned to Normal.
+        if (Reassessment.Status == "Normal")
+        {
+            var existingAlerts = await _context.Alerts
+                .Where(a => a.VitalLogId == vital.VitalSignLogId &&
+                            (a.Status == "Active" ||
+                             a.Status == "Acknowledged"))
+                .ToListAsync();
+
+            foreach (var alert in existingAlerts)
+            {
+                alert.Status = "Resolved";
+            }
+        }
+
+        // Create a new alert for abnormal reassessment readings.
         if (Reassessment.Status == "Warning" ||
             Reassessment.Status == "Critical")
         {

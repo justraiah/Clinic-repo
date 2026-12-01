@@ -1,3 +1,4 @@
+
 using Capstone_Clinic.Data;
 using Capstone_Clinic.Helpers;
 using Capstone_Clinic.Models;
@@ -34,6 +35,9 @@ public class CreateModel : PageModel
     [BindProperty]
     public int SelectedClinicPatientId { get; set; }
 
+    [BindProperty]
+    public bool PatientPreselected { get; set; }
+
     public SelectList ClinicPatientList { get; set; } = default!;
 
     private void LoadMedicalRecordPatient(int medicalRecordId)
@@ -45,13 +49,43 @@ public class CreateModel : PageModel
             return;
 
         var clinicPatient = _context.ClinicPatients
+            .Include(cp => cp.Student)
             .FirstOrDefault(cp => cp.ClinicPatientId == medicalRecord.ClinicPatientId);
 
         if (clinicPatient == null)
             return;
 
-        StudentNumber = clinicPatient.Identifier ?? "";
-        StudentName = clinicPatient.FullName ?? "";
+        StudentNumber = !string.IsNullOrWhiteSpace(clinicPatient.Identifier)
+            ? clinicPatient.Identifier
+            : clinicPatient.Student?.StudentNumber ?? "";
+
+        StudentName = !string.IsNullOrWhiteSpace(clinicPatient.FullName)
+            ? clinicPatient.FullName
+            : clinicPatient.Student?.FullName ?? "";
+    }
+
+    private void LoadClinicPatient(int clinicPatientId)
+    {
+        var clinicPatient = _context.ClinicPatients
+            .Include(cp => cp.Student)
+            .FirstOrDefault(cp => cp.ClinicPatientId == clinicPatientId);
+
+        if (clinicPatient == null)
+        {
+            StudentName = "";
+            StudentNumber = "";
+            return;
+        }
+
+        SelectedClinicPatientId = clinicPatient.ClinicPatientId;
+
+        StudentNumber = !string.IsNullOrWhiteSpace(clinicPatient.Identifier)
+            ? clinicPatient.Identifier
+            : clinicPatient.Student?.StudentNumber ?? "";
+
+        StudentName = !string.IsNullOrWhiteSpace(clinicPatient.FullName)
+            ? clinicPatient.FullName
+            : clinicPatient.Student?.FullName ?? "";
     }
 
     private void LoadClinicPatientList()
@@ -80,7 +114,21 @@ public class CreateModel : PageModel
         LoadClinicPatientList();
     }
 
-    public async Task<IActionResult> OnGetAsync(int? medicalRecordId)
+    private void RestoreStandalonePatientContext()
+    {
+        if (PatientPreselected && SelectedClinicPatientId > 0)
+        {
+            LoadClinicPatient(SelectedClinicPatientId);
+        }
+        else
+        {
+            PrepareStandaloneForm();
+        }
+    }
+
+    public async Task<IActionResult> OnGetAsync(
+        int? medicalRecordId,
+        int? selectedClinicPatientId)
     {
         await CheckIoTDeviceStatusAsync();
 
@@ -96,7 +144,16 @@ public class CreateModel : PageModel
             return Page();
         }
 
-        // Standalone vital-sign recording
+        // Standalone vital signs with a preselected patient
+        if (selectedClinicPatientId.HasValue &&
+            selectedClinicPatientId.Value > 0)
+        {
+            PatientPreselected = true;
+            LoadClinicPatient(selectedClinicPatientId.Value);
+            return Page();
+        }
+
+        // Standalone vital-sign recording without a preselected patient
         PrepareStandaloneForm();
 
         return Page();
@@ -172,7 +229,7 @@ public class CreateModel : PageModel
             }
             else
             {
-                PrepareStandaloneForm();
+                RestoreStandalonePatientContext();
             }
 
             return Page();
@@ -184,7 +241,7 @@ public class CreateModel : PageModel
         {
             ModelState.AddModelError("", "Patient could not be identified.");
 
-            PrepareStandaloneForm();
+            RestoreStandalonePatientContext();
             return Page();
         }
 
@@ -206,7 +263,7 @@ public class CreateModel : PageModel
             }
             else
             {
-                PrepareStandaloneForm();
+                RestoreStandalonePatientContext();
             }
 
             return Page();

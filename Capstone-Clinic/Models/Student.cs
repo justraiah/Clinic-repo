@@ -8,9 +8,8 @@ namespace Capstone_Clinic.Models
     {
         public int StudentId { get; set; }
 
-        [Required]
         [StringLength(30)]
-        public string StudentNumber { get; set; } = "";
+        public string? StudentNumber { get; set; } = "";
 
         public string FullName { get; set; } = "";
         
@@ -21,7 +20,7 @@ namespace Capstone_Clinic.Models
         [StringLength(20)]
         public string? Gender { get; set; }
 
-        public string Course { get; set; } = "";
+        public string? Course { get; set; } = "";
 
         public string? YearLevel { get; set; } = "";
 
