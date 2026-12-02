@@ -24,13 +24,11 @@ public class CreateModel : PageModel
     }
 
     public string StudentNumber { get; set; } = "";
-
     public string StudentName { get; set; } = "";
-
     public string IoTDeviceStatus { get; set; } = "Checking...";
 
     [BindProperty]
-    public VitalSignLog VitalSignLog { get; set; } = default!;
+    public VitalSignLog VitalSignLog { get; set; } = new();
 
     [BindProperty]
     public int SelectedClinicPatientId { get; set; }
@@ -40,91 +38,132 @@ public class CreateModel : PageModel
 
     public SelectList ClinicPatientList { get; set; } = default!;
 
-    private void LoadMedicalRecordPatient(int medicalRecordId)
+    // ---------------------------------------------------------
+    // PATIENT INFORMATION
+    // ---------------------------------------------------------
+
+    private async Task<ClinicPatient?> GetClinicPatientAsync(int clinicPatientId)
     {
-        var medicalRecord = _context.MedicalRecords
-            .FirstOrDefault(m => m.MedicalRecordId == medicalRecordId);
-
-        if (medicalRecord == null)
-            return;
-
-        var clinicPatient = _context.ClinicPatients
+        return await _context.ClinicPatients
+            .AsNoTracking()
             .Include(cp => cp.Student)
-            .FirstOrDefault(cp => cp.ClinicPatientId == medicalRecord.ClinicPatientId);
+            .FirstOrDefaultAsync(cp =>
+                cp.ClinicPatientId == clinicPatientId);
+    }
 
-        if (clinicPatient == null)
-            return;
+    private void SetPatientInformation(ClinicPatient clinicPatient)
+    {
+        StudentName = !string.IsNullOrWhiteSpace(clinicPatient.FullName)
+            ? clinicPatient.FullName
+            : clinicPatient.Student?.FullName ?? "";
 
         StudentNumber = !string.IsNullOrWhiteSpace(clinicPatient.Identifier)
             ? clinicPatient.Identifier
             : clinicPatient.Student?.StudentNumber ?? "";
 
-        StudentName = !string.IsNullOrWhiteSpace(clinicPatient.FullName)
-            ? clinicPatient.FullName
-            : clinicPatient.Student?.FullName ?? "";
+        SelectedClinicPatientId = clinicPatient.ClinicPatientId;
     }
 
-    private void LoadClinicPatient(int clinicPatientId)
+    private async Task<bool> LoadClinicPatientAsync(int clinicPatientId)
     {
-        var clinicPatient = _context.ClinicPatients
-            .Include(cp => cp.Student)
-            .FirstOrDefault(cp => cp.ClinicPatientId == clinicPatientId);
+        if (clinicPatientId <= 0)
+            return false;
+
+        var clinicPatient = await GetClinicPatientAsync(clinicPatientId);
 
         if (clinicPatient == null)
         {
             StudentName = "";
             StudentNumber = "";
-            return;
+            SelectedClinicPatientId = 0;
+            return false;
         }
 
-        SelectedClinicPatientId = clinicPatient.ClinicPatientId;
-
-        StudentNumber = !string.IsNullOrWhiteSpace(clinicPatient.Identifier)
-            ? clinicPatient.Identifier
-            : clinicPatient.Student?.StudentNumber ?? "";
-
-        StudentName = !string.IsNullOrWhiteSpace(clinicPatient.FullName)
-            ? clinicPatient.FullName
-            : clinicPatient.Student?.FullName ?? "";
+        SetPatientInformation(clinicPatient);
+        return true;
     }
 
-    private void LoadClinicPatientList()
+    private async Task<bool> LoadMedicalRecordPatientAsync(int medicalRecordId)
     {
-        var patients = _context.ClinicPatients
-            .AsEnumerable()
+        var medicalRecord = await _context.MedicalRecords
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m =>
+                m.MedicalRecordId == medicalRecordId);
+
+        if (medicalRecord == null)
+            return false;
+
+        return await LoadClinicPatientAsync(
+            medicalRecord.ClinicPatientId);
+    }
+
+    private async Task LoadClinicPatientListAsync()
+    {
+        var patients = await _context.ClinicPatients
+            .AsNoTracking()
+            .Include(cp => cp.Student)
             .OrderBy(cp => cp.FullName)
-            .Select(cp => new
+            .ThenBy(cp => cp.Student != null
+                ? cp.Student.FullName
+                : "")
+            .ToListAsync();
+
+        var options = patients.Select(cp =>
+        {
+            var name = !string.IsNullOrWhiteSpace(cp.FullName)
+                ? cp.FullName
+                : cp.Student?.FullName ?? "Unnamed Patient";
+
+            var identifier = !string.IsNullOrWhiteSpace(cp.Identifier)
+                ? cp.Identifier
+                : cp.Student?.StudentNumber ?? "No ID";
+
+            return new
             {
                 cp.ClinicPatientId,
-                Display = $"{cp.Identifier ?? "No ID"} - " +
-                          $"{cp.FullName ?? "Unnamed Patient"} " +
-                          $"({cp.PatientType ?? "Patient"})"
-            })
-            .ToList();
+                Display = $"{identifier} - {name} ({cp.PatientType})"
+            };
+        }).ToList();
 
         ClinicPatientList = new SelectList(
-            patients,
+            options,
             nameof(ClinicPatient.ClinicPatientId),
-            "Display"
+            "Display",
+            SelectedClinicPatientId
         );
     }
 
-    private void PrepareStandaloneForm()
+    private async Task PrepareStandaloneFormAsync()
     {
-        LoadClinicPatientList();
+        await LoadClinicPatientListAsync();
     }
 
-    private void RestoreStandalonePatientContext()
+    private async Task RestorePatientContextAsync()
     {
+        if (VitalSignLog.MedicalRecordId.HasValue)
+        {
+            await LoadMedicalRecordPatientAsync(
+                VitalSignLog.MedicalRecordId.Value);
+
+            return;
+        }
+
         if (PatientPreselected && SelectedClinicPatientId > 0)
         {
-            LoadClinicPatient(SelectedClinicPatientId);
+            var loaded = await LoadClinicPatientAsync(
+                SelectedClinicPatientId);
+
+            if (loaded)
+                return;
         }
-        else
-        {
-            PrepareStandaloneForm();
-        }
+
+        PatientPreselected = false;
+        await PrepareStandaloneFormAsync();
     }
+
+    // ---------------------------------------------------------
+    // PAGE INITIALIZATION
+    // ---------------------------------------------------------
 
     public async Task<IActionResult> OnGetAsync(
         int? medicalRecordId,
@@ -135,41 +174,74 @@ public class CreateModel : PageModel
         VitalSignLog = new VitalSignLog
         {
             MedicalRecordId = medicalRecordId,
-            RecordedAt = TimeHelper.Now
+            RecordedAt = TimeHelper.Now,
+            MeasurementStage = "Pre"
         };
 
         if (medicalRecordId.HasValue)
         {
-            LoadMedicalRecordPatient(medicalRecordId.Value);
+            var loaded = await LoadMedicalRecordPatientAsync(
+                medicalRecordId.Value);
+
+            if (!loaded)
+            {
+                ModelState.AddModelError(
+                    "",
+                    "The patient associated with this Medical Record could not be found.");
+            }
+
             return Page();
         }
 
-        // Standalone vital signs with a preselected patient
         if (selectedClinicPatientId.HasValue &&
             selectedClinicPatientId.Value > 0)
         {
             PatientPreselected = true;
-            LoadClinicPatient(selectedClinicPatientId.Value);
-            return Page();
+
+            var loaded = await LoadClinicPatientAsync(
+                selectedClinicPatientId.Value);
+
+            if (loaded)
+                return Page();
+
+            PatientPreselected = false;
+
+            ModelState.AddModelError(
+                "",
+                "The selected patient could not be found. Please select a patient from the list.");
         }
 
-        // Standalone vital-sign recording without a preselected patient
-        PrepareStandaloneForm();
+        await PrepareStandaloneFormAsync();
 
         return Page();
     }
+
+    // ---------------------------------------------------------
+    // SAVE VITAL SIGNS
+    // ---------------------------------------------------------
 
     public async Task<IActionResult> OnPostAsync()
     {
         await CheckIoTDeviceStatusAsync();
 
-        MedicalRecord? medicalRecord = null;
+        if (VitalSignLog == null)
+        {
+            VitalSignLog = new VitalSignLog();
+
+            ModelState.AddModelError(
+                "",
+                "The vital-sign form could not be processed. Please try again.");
+
+            await RestorePatientContextAsync();
+            return Page();
+        }
+
         ClinicPatient? clinicPatient = null;
 
         // Consultation-linked recording
         if (VitalSignLog.MedicalRecordId.HasValue)
         {
-            medicalRecord = await _context.MedicalRecords
+            var medicalRecord = await _context.MedicalRecords
                 .FirstOrDefaultAsync(m =>
                     m.MedicalRecordId == VitalSignLog.MedicalRecordId.Value);
 
@@ -178,8 +250,6 @@ public class CreateModel : PageModel
                 ModelState.AddModelError(
                     "",
                     "Medical Record not found.");
-
-                VitalSignLog.MedicalRecordId = null;
             }
             else
             {
@@ -195,9 +265,9 @@ public class CreateModel : PageModel
                 }
             }
         }
-        // Standalone recording
         else
         {
+            // Standalone recording
             if (SelectedClinicPatientId <= 0)
             {
                 ModelState.AddModelError(
@@ -219,74 +289,61 @@ public class CreateModel : PageModel
             }
         }
 
-        // Return the form if validation failed
+        // Validate all submitted measurements
         if (!ModelState.IsValid)
         {
-            if (VitalSignLog.MedicalRecordId.HasValue)
-            {
-                LoadMedicalRecordPatient(
-                    VitalSignLog.MedicalRecordId.Value);
-            }
-            else
-            {
-                RestoreStandalonePatientContext();
-            }
-
+            await RestorePatientContextAsync();
             return Page();
         }
 
-        // Assign the patient directly, regardless of whether
-        // the vital-sign record is consultation-linked.
         if (clinicPatient == null)
         {
-            ModelState.AddModelError("", "Patient could not be identified.");
+            ModelState.AddModelError(
+                "",
+                "Patient could not be identified.");
 
-            RestoreStandalonePatientContext();
+            await RestorePatientContextAsync();
             return Page();
         }
 
+        // Require Time In before saving
+        if (!VitalSignLog.TimeIn.HasValue)
+        {
+            ModelState.AddModelError(
+                "",
+                "Please start patient monitoring before saving vital signs.");
+
+            await RestorePatientContextAsync();
+            return Page();
+        }
+
+        // Set required patient and recording information
         VitalSignLog.ClinicPatientId = clinicPatient.ClinicPatientId;
         VitalSignLog.StaffId = 1;
         VitalSignLog.RecordedAt = TimeHelper.Now;
+        VitalSignLog.MeasurementStage = "Pre";
 
-        // Monitoring is still required
-        if (VitalSignLog.TimeIn == null)
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "Please start patient monitoring before saving vital signs.");
-
-            if (VitalSignLog.MedicalRecordId.HasValue)
-            {
-                LoadMedicalRecordPatient(
-                    VitalSignLog.MedicalRecordId.Value);
-            }
-            else
-            {
-                RestoreStandalonePatientContext();
-            }
-
-            return Page();
-        }
-
-        // Evaluate the vital-sign readings
+        // Evaluate initial vital signs
         VitalSignEvaluator.Evaluate(VitalSignLog);
 
-        // Add the vital-sign record
         _context.VitalSignLogs.Add(VitalSignLog);
 
-        // Create an alert in the same save operation
+        // Create an alert for abnormal vital signs
         if (VitalSignLog.Status == "Warning" ||
             VitalSignLog.Status == "Critical")
         {
             var firstRemark = VitalSignLog.Remarks
-                .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault()?.Trim() ?? "Abnormal Vital Signs";
+                .Split(
+                    ',',
+                    StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault()?.Trim();
 
             var alert = new Alert
             {
                 VitalSignLog = VitalSignLog,
-                AlertType = firstRemark,
+                AlertType = string.IsNullOrWhiteSpace(firstRemark)
+                    ? "Abnormal Vital Signs"
+                    : firstRemark,
                 AlertMessage = VitalSignLog.Remarks,
                 Status = "Active",
                 CreatedAt = TimeHelper.Now
@@ -297,18 +354,19 @@ public class CreateModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        // Immediate Critical alert message
+        // Critical notification
         if (VitalSignLog.Status == "Critical")
         {
-            var patientName = clinicPatient.FullName ?? "patient";
+            var patientName = !string.IsNullOrWhiteSpace(clinicPatient.FullName)
+                ? clinicPatient.FullName
+                : clinicPatient.Student?.FullName ?? "patient";
 
             TempData["CriticalAlertMessage"] =
                 $"Critical vital signs detected for {patientName}. " +
                 VitalSignLog.Remarks;
         }
 
-        // Return to consultation details if consultation-linked;
-        // otherwise return to the general Vital Signs page.
+        // Return to consultation when linked to a Medical Record
         if (VitalSignLog.MedicalRecordId.HasValue)
         {
             return RedirectToPage(
@@ -316,10 +374,15 @@ public class CreateModel : PageModel
                 new { id = VitalSignLog.MedicalRecordId.Value });
         }
 
-        TempData["SuccessMessage"] = "Vital signs recorded successfully.";
+        TempData["SuccessMessage"] =
+            "Vital signs recorded successfully.";
 
         return RedirectToPage("/VitalSignLogPages/Index");
     }
+
+    // ---------------------------------------------------------
+    // IOT DEVICE STATUS
+    // ---------------------------------------------------------
 
     private Task CheckIoTDeviceStatusAsync()
     {
