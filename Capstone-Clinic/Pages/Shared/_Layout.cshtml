@@ -10,47 +10,45 @@
 
     if (User.Identity?.IsAuthenticated == true)
     {
-        activeAlertCount = await DbContext.Alerts
-    .CountAsync(a => a.Status == "Active");
-
-        hasCriticalAlert = await (
-            from alert in DbContext.Alerts
-            join vital in DbContext.VitalSignLogs
-                on alert.VitalLogId equals vital.VitalSignLogId
-            where alert.Status == "Active"
-                && vital.Status == "Critical"
-            select alert.AlertId
-        ).AnyAsync();
-
         activeAlerts = await (
             from alert in DbContext.Alerts
             join vital in DbContext.VitalSignLogs
                 on alert.VitalLogId equals vital.VitalSignLogId
             join clinicPatient in DbContext.ClinicPatients
                 on vital.ClinicPatientId equals clinicPatient.ClinicPatientId
-            join medical in DbContext.MedicalRecords
-                on vital.MedicalRecordId equals medical.MedicalRecordId
             join student in DbContext.Students
-                on medical.StudentId equals student.StudentId into studentGroup
+                on clinicPatient.StudentId equals student.StudentId into studentGroup
             from student in studentGroup.DefaultIfEmpty()
+
             where alert.Status == "Active"
+
             orderby alert.CreatedAt descending
+
             select new
             {
                 AlertId = alert.AlertId,
+
                 PatientName = student != null
                     ? student.FullName
                     : clinicPatient.FullName ?? "Community Member",
-                Severity = vital.Status,
+
+                Severity =
+                    alert.AlertType == "Critical" ||
+                    alert.AlertType == "Warning"
+                        ? alert.AlertType
+                        : vital.Status,
+
                 AlertType = alert.AlertType,
                 CreatedAt = alert.CreatedAt
             }
-                ).Take(5).ToListAsync<dynamic>();
+        ).Take(5).ToListAsync<dynamic>();
 
         activeAlertCount = await DbContext.Alerts
             .CountAsync(a => a.Status == "Active");
 
-        hasCriticalAlert = activeAlerts.Any(a => a.Severity == "Critical");
+        hasCriticalAlert = activeAlerts.Any(
+            a => a.Severity == "Critical"
+        );
     }
 }
 

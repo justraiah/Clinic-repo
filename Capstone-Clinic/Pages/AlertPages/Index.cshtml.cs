@@ -27,12 +27,10 @@ public class IndexModel : PageModel
             from alert in _context.Alerts
             join vital in _context.VitalSignLogs
                 on alert.VitalLogId equals vital.VitalSignLogId
-            join medical in _context.MedicalRecords
-                on vital.MedicalRecordId equals medical.MedicalRecordId
             join clinicPatient in _context.ClinicPatients
                 on vital.ClinicPatientId equals clinicPatient.ClinicPatientId
             join student in _context.Students
-                on medical.StudentId equals student.StudentId into studentGroup
+                on clinicPatient.StudentId equals student.StudentId into studentGroup
             from student in studentGroup.DefaultIfEmpty()
 
             orderby alert.CreatedAt descending
@@ -51,9 +49,6 @@ public class IndexModel : PageModel
 
                 AlertType = alert.AlertType,
 
-                // Reassessment alerts store severity in AlertType.
-                // Original alerts store the condition in AlertType,
-                // so use the original vital-sign Status as fallback.
                 Severity =
                     alert.AlertType == "Critical" ||
                     alert.AlertType == "Warning"
@@ -65,7 +60,6 @@ public class IndexModel : PageModel
             }
         ).ToListAsync();
 
-        // Count active Critical alerts, including reassessment alerts.
         CriticalCount = await _context.Alerts
             .Join(
                 _context.VitalSignLogs,
@@ -82,7 +76,6 @@ public class IndexModel : PageModel
                     )
                 ));
 
-        // Count active Warning alerts, including reassessment alerts.
         WarningCount = await _context.Alerts
             .Join(
                 _context.VitalSignLogs,
